@@ -2,7 +2,7 @@
 #include "stdafx.h"
 #include "window.h"
 #include <stdio.h>
-#include <Shlobj.h>
+#include <shlobj.h>
 
 Rect g_monitor_rects[16];
 int g_num_monitor_rects;
@@ -175,6 +175,9 @@ void PlatformWindowBase<PlatformWindow>::Create(PlatformWindow *owner_window) {
 
 
 template<>
+void PlatformWindowBase<PlatformWindow>::SizeChanged();
+
+template<>
 void PlatformWindowBase<PlatformWindow>::SetDoubleSize(bool v) {
   if (v != double_size_) {
     double_size_ = v;
@@ -322,7 +325,7 @@ Point PlatformWindowBase<PlatformWindow>::HandleMouseDragOrSize(int dx, int dy, 
 }
 
 
-#ifdef _MSC_VER
+#ifdef _WIN32
 
 static char inifile[MAX_PATH + 100];
 extern char exepath[MAX_PATH];
@@ -401,7 +404,7 @@ void PrefWriteStr(const char *v, const char *name, ...) {
   WritePrivateProfileStringA("Main", buf, v, inifile);
 }
 
-#else  // defined(_MSC_VER)
+#else  // defined(_WIN32)
 
 void PrefInit() {}
 int PrefReadInt(int def, const char *name, ...) { return def; }
@@ -410,5 +413,5 @@ const char *PrefReadStr(const char *def, const char *name, ...) { return def; }
 void PrefWriteInt(int v, const char *name, ...) {}
 void PrefWriteStr(const char *v, const char *name, ...) {}
 
-#endif  // defined(_MSC_VER)
+#endif  // defined(_WIN32)
 

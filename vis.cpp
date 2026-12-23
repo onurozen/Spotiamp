@@ -4,7 +4,7 @@
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
-#include <Windows.h>
+#include <windows.h>
 
 #pragma warning (disable: 4244)
 #pragma warning (disable: 4305)

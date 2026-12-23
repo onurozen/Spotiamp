@@ -3,10 +3,10 @@
 #include "build_config.h"
 #include <math.h>
 
-#if defined(OS_WIN) && defined(ARCH_CPU_X86)
+#if defined(OS_WIN) && defined(ARCH_CPU_X86) && defined(COMPILER_MSVC)
 float _cdecl Pow(float base, float exp);
-#else  // defined(OS_WIN) && defined(ARCH_CPU_X86)
+#else  // defined(OS_WIN) && defined(ARCH_CPU_X86) && defined(COMPILER_MSVC)
 static inline float Pow(float base, float exp) { return powf(base, exp); }
-#endif  // defined(OS_WIN) && defined(ARCH_CPU_X86)
+#endif  // defined(OS_WIN) && defined(ARCH_CPU_X86) && defined(COMPILER_MSVC)
 
 #endif  // TINY_SPOTIFY_FPU_UTIL_H_

@@ -2,16 +2,16 @@
 #if !defined(WITH_SDL)
 #include "window.h"
 #include <stdio.h>
-#include "Resource.h"
+#include "resource.h"
 #include "types.h"
-#include <Sddl.h>
+#include <sddl.h>
 #include <wininet.h>
 #include <string>
-#include <Shellapi.h>
+#include <shellapi.h>
 #include "zipfile.h"
-#include <D2D1.h>
-#include <Wincodec.h>
-#include <Shlwapi.h>
+#include <d2d1.h>
+#include <wincodec.h>
+#include <shlwapi.h>
 #include <shellapi.h>
 #include <mmsystem.h>
 
@@ -58,7 +58,7 @@ void PlatformWindow::FindMonitors() {
 // Forward declarations of functions included in this code module:
 ATOM				MyRegisterClass(HINSTANCE hInstance);
 BOOL				InitInstance(HINSTANCE, int);
-static LRESULT CALLBACK	WndProc(HWND, UINT, WPARAM, LPARAM);
+LRESULT CALLBACK	WndProc(HWND, UINT, WPARAM, LPARAM);
 static LRESULT CALLBACK	WndProcVis(HWND, UINT, WPARAM, LPARAM);
 
 PlatformWindow::PlatformWindow() {
@@ -525,7 +525,7 @@ BOOL PlatformWindow::WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
   return TRUE;
 }
 
-static LRESULT WINAPI WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
   if (message == WM_NCCREATE) {
     ((PlatformWindow*)((CREATESTRUCT*)lParam)->lpCreateParams)->hwnd_ = hWnd;
   }
@@ -669,6 +669,10 @@ size_t SimpleFileIO::Read(int64 read_offs, void *buf, size_t buf_size) {
 HBITMAP CreateHBITMAP(IWICBitmapSource * ipBitmap) {
   // initialize return value
   HBITMAP hbmp = NULL;
+  void * pvImageBits = NULL;
+  HDC hdcScreen = NULL;
+  UINT cbStride = 0;
+  UINT cbImage = 0;
   // get image attributes and check for valid image
   UINT width = 0;
   UINT height = 0;
@@ -684,15 +688,14 @@ HBITMAP CreateHBITMAP(IWICBitmapSource * ipBitmap) {
   bminfo.bmiHeader.biBitCount = 32;
   bminfo.bmiHeader.biCompression = BI_RGB;
   // create a DIB section that can hold the image
-  void * pvImageBits = NULL;
-  HDC hdcScreen = GetDC(NULL);
+  cbStride = width * 4;
+  cbImage = cbStride * height;
+  hdcScreen = GetDC(NULL);
   hbmp = CreateDIBSection(hdcScreen, &bminfo, DIB_RGB_COLORS, &pvImageBits, NULL, 0);
   ReleaseDC(NULL, hdcScreen);
   if (hbmp == NULL)
       goto Return;
   // extract the image into the HBITMAP
-  const UINT cbStride = width * 4;
-  const UINT cbImage = cbStride * height;
   if (FAILED(ipBitmap->CopyPixels(NULL, cbStride, cbImage, static_cast<BYTE *>(pvImageBits)))) {
       DeleteObject(hbmp);
       hbmp = NULL;
@@ -712,6 +715,8 @@ HBITMAP LoadBitmapFromStream(IStream *ipImageStream, BitmapFormat format) {
   // initialize return value
   IWICBitmapSource * ipBitmap = NULL;
   HBITMAP hBitmap = NULL;
+  IWICBitmapFrameDecode * ipFrame = NULL;
+  UINT nFrameCount = 0;
   // load WIC's PNG decoder
   IWICBitmapDecoder * ipDecoder = NULL;
   if (FAILED(CoCreateInstance((format == kFormatBmp) ? CLSID_WICBmpDecoder : 
@@ -722,11 +727,9 @@ HBITMAP LoadBitmapFromStream(IStream *ipImageStream, BitmapFormat format) {
   if (FAILED(ipDecoder->Initialize(ipImageStream, WICDecodeMetadataCacheOnLoad)))
       goto ReleaseDecoder;
   // check for the presence of the first frame in the bitmap
-  UINT nFrameCount = 0;
   if (FAILED(ipDecoder->GetFrameCount(&nFrameCount)) || nFrameCount != 1)
       goto ReleaseDecoder;
   // load the first frame (i.e., the image)
-  IWICBitmapFrameDecode * ipFrame = NULL;
   if (FAILED(ipDecoder->GetFrame(0, &ipFrame)))
       goto ReleaseDecoder;
   // convert the image to 32bpp BGRA format with pre-multiplied alpha
@@ -1054,10 +1057,11 @@ int MsgBox(const char *message, const char *title, int flags) {
 }
 #if 1
 
-#include <Windows.h>
-#include <WinCrypt.h>
+#include <windows.h>
+#include <wincrypt.h>
 
 extern "C" {
+#if defined(_MSC_VER)
 uint64 __umoddi3(unsigned a, unsigned b, unsigned c, unsigned d) {
   uint64 x = ((uint64)b << 32) | a;
   uint64 y = ((uint64)d << 32) | c;
@@ -1091,6 +1095,7 @@ getout :
       ret
   }
 }
+#endif
 
 TspBool MipsCryptGenRandom(int xx, size_t num_bytes, void *data) {
   HCRYPTPROV hProvider = 0;

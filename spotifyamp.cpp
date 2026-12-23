@@ -5,6 +5,7 @@
 #include "spotifyamp.h"
 
 #include <iostream>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -298,17 +299,53 @@ static void LoadSkin(const char *skinfile) {
 
 }
 
-#ifdef _DEBUG
-static int start_ticks;
-void TspDprintf(const char *s, ...) {
+#if defined(_DEBUG) || defined(SPOTIAMP_DEBUG_LOG)
+static DWORD start_ticks;
+static CRITICAL_SECTION g_log_lock;
+static bool g_log_inited;
+static FILE *g_log_file;
+
+static void EnsureDebugLog() {
+  if (!g_log_inited) {
+    g_log_inited = true;
+    InitializeCriticalSection(&g_log_lock);
+    start_ticks = GetTickCount();
+    g_log_file = fopen("spotiamp_debug.log", "w");
+  }
+}
+
+extern "C" void SpotiampLog(const char *s, ...) {
   va_list va;
-  int millis = GetTickCount() - start_ticks;
+  EnsureDebugLog();
+  EnterCriticalSection(&g_log_lock);
+  DWORD millis = GetTickCount() - start_ticks;
   va_start(va, s);
-  fprintf(stderr, "[%5d] [%d.%.3d] ", tsp_iteration, millis / 1000, millis % 1000);
+  fprintf(stderr, "[%5d] [%lu.%03lu] ", tsp_iteration, (unsigned long)(millis / 1000), (unsigned long)(millis % 1000));
+  va_list va2;
+  va_copy(va2, va);
   vfprintf(stderr, s, va);
   fputc('\n', stderr);
+  if (g_log_file) {
+    fprintf(g_log_file, "[%5d] [%lu.%03lu] ", tsp_iteration, (unsigned long)(millis / 1000), (unsigned long)(millis % 1000));
+    vfprintf(g_log_file, s, va2);
+    fputc('\n', g_log_file);
+    fflush(g_log_file);
+  }
+  va_end(va2);
   va_end(va);
+  LeaveCriticalSection(&g_log_lock);
 }
+
+void TspDprintf(const char *s, ...) {
+  char buf[2048];
+  va_list va;
+  va_start(va, s);
+  vsnprintf(buf, sizeof(buf), s, va);
+  va_end(va);
+  SpotiampLog("[tsp] %s", buf);
+}
+#else
+extern "C" void SpotiampLog(const char *s, ...) {}
 #endif
 
 // This is called on the disk thread, to notify the main thread that there are pending
@@ -324,10 +361,11 @@ void MainWindow::PumpIOEvents() {
 }
 
 bool MainWindow::Load() {
-#ifndef _DEBUG
+#if !defined(_DEBUG) && !defined(SPOTIAMP_DEBUG_LOG)
    CheckUpdate();
 #else
-  start_ticks = GetTickCount();
+  EnsureDebugLog();
+  SpotiampLog("[app] Spotiamp starting (VERSION=%s)", VERSION_STR);
   TspSetDebugLogger(&TspDprintf);
 #endif
 
@@ -2617,6 +2655,14 @@ void CoverArtWindow::GotImagePart(TspImageDownloadResult *part) {
 
 static void MyCallback(void *context, TspCallbackEvent event, void *source, void *param) {
   MainWindow *w = (MainWindow*)context;
+#if defined(_DEBUG) || defined(SPOTIAMP_DEBUG_LOG)
+  if (event != kTspCallbackEvent_ImageDownload) {
+    SpotiampLog("[cb] event=%d connected=%d conn_err=%d state=%d br=%d pos=%d dur=%d",
+                (int)event, (int)TspIsConnected(w->tsp_), (int)TspGetConnectionError(w->tsp_),
+                (int)TspPlayerGetState(w->tsp_), TspPlayerGetBitrate(w->tsp_),
+                TspPlayerGetPositionMs(w->tsp_), TspPlayerGetDurationMs(w->tsp_));
+  }
+#endif
   if (event == kTspCallbackEvent_Connected) {
     w->connect_error_ = false;
 
@@ -2636,6 +2682,13 @@ static void MyCallback(void *context, TspCallbackEvent event, void *source, void
     playlist_window.Repaint();
     
     TspItem *playing_item = TspPlayerGetNowPlaying(w->tsp_);
+#if defined(_DEBUG) || defined(SPOTIAMP_DEBUG_LOG)
+    if (playing_item) {
+      SpotiampLog("[play] now_playing uri=%s name=%s playable=%d len=%d",
+                  TspItemGetUri(playing_item, w->tsp_), TspItemGetName(playing_item),
+                  (int)TspItemIsPlayable(playing_item), TspItemGetLength(playing_item));
+    }
+#endif
     if (g_sc)
       ShoutcastSetNowPlaying(g_sc, playing_item);
 
@@ -2659,8 +2712,11 @@ static void MyCallback(void *context, TspCallbackEvent event, void *source, void
       playlist_window.Repaint();
       w->itemlist_in_sync_with_player_ = false;
     }
-  } else if (event == kTspCallbackEvent_ConnectError) {
+  } else if (event == kTspCallbackEvent_ConnectError || event == kTspCallbackEvent_LoginError) {
     w->connect_error_ = true;
+  } else if (event == kTspCallbackEvent_PlayTokenLost) {
+    SpotiampLog("[play] PlayTokenLost (another device started playback)");
+    w->Repaint();
   } else if (event == kTspCallbackEvent_ImageDownload) {
     coverart_window.GotImagePart((TspImageDownloadResult*)param);
   }

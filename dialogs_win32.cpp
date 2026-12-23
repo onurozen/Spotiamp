@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #include "dialogs.h"
 #include "spotifyamp.h"
-#include <Windows.h>
+#include <windows.h>
 #include "resource.h"
 
 static std::string ToUtf8(const wchar_t *buf) {

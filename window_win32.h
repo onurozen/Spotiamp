@@ -76,7 +76,7 @@ public:
 
   // Internal functions
   virtual BOOL WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT *retval);
-  friend LRESULT WINAPI WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam);
+  friend LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam);
 
   // Set the visualizer rectangle
   WindowHandle SetVisualizer(int x, int y, int w, int h);

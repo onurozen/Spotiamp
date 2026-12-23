@@ -1,5 +1,7 @@
-cmake_minimum_required(VERSION 2.6)
+cmake_minimum_required(VERSION 3.5)
 project(spotiamp)
+
+option(SPOTIAMP_DEBUG_LOG "Write tiny_spotify and audio diagnostics to spotiamp_debug.log" ON)
 
 set(SPOTIAMP_SRCS
 	com_ptr.h
@@ -39,15 +41,41 @@ set(SPOTIAMP_SRCS
 	tiny_spotify/tiny_spotify.h
 	tiny_spotify/tiny_spotify.obj
 	app.manifest)
-  
-set(CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS} "/D_CRT_NONSTDC_NO_WARNINGS")
-set(CMAKE_CXX_FLAGS_RELEASE ${CMAKE_CXX_FLAGS_RELEASE} "/O1 /Ob2 /Oi /Os /Oy /GF /Gy /fp:fast /QIfist")
 
-STRING(REGEX REPLACE "/EHsc" "" CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS}) # Disable C++ exceptions
-STRING(REGEX REPLACE "/GR" "" CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS}) # Disable RTTI
+if(MSVC)
+	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /D_CRT_NONSTDC_NO_WARNINGS")
+	set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /O1 /Ob2 /Oi /Os /Oy /GF /Gy /fp:fast /QIfist")
+	string(REGEX REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}") # Disable C++ exceptions
+	string(REGEX REPLACE "/GR" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}") # Disable RTTI
+endif()
 
-include_directories(tiny_spotify)
-add_executable(spotiamp ${SPOTIAMP_SRCS})
+include_directories(. tiny_spotify)
+add_executable(spotiamp WIN32 ${SPOTIAMP_SRCS})
 add_definitions(-D_CRT_SECURE_NO_WARNINGS -D_UNICODE -DUNICODE)
 
-set_property(TARGET spotiamp APPEND PROPERTY LINK_FLAGS "/NXCOMPAT:NO  /SAFESEH:NO")
+if(SPOTIAMP_DEBUG_LOG)
+	add_definitions(-DSPOTIAMP_DEBUG_LOG=1)
+endif()
+
+if(MSVC)
+	set_property(TARGET spotiamp APPEND PROPERTY LINK_FLAGS "/NXCOMPAT:NO  /SAFESEH:NO")
+elseif(MINGW)
+	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-exceptions -fno-rtti -fpermissive")
+	target_link_options(spotiamp PRIVATE -static-libgcc -static-libstdc++ -mwindows)
+	target_link_libraries(spotiamp PRIVATE
+		ws2_32
+		wininet
+		msimg32
+		shlwapi
+		windowscodecs
+		winmm
+		msacm32
+		ole32
+		uuid
+		gdi32
+		user32
+		comdlg32
+		shell32
+		advapi32
+		crypt32)
+endif()
