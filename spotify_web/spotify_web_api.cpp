@@ -1076,7 +1076,7 @@ int TspGetActiveRemoteDevice(Tsp *tsp) {
   return idx;
 }
 void TspPlayerSetDevice(Tsp *tsp, const char *device_id, int flags) {
-  if (!tsp || !device_id) return;
+  if (!tsp || !device_id || device_id == kTspDeviceIdAuto) return;
   Job j;
   j.kind = Job::kJobTransferDevice;
   j.s1 = device_id;
