@@ -389,6 +389,16 @@ bool MainWindow::Load() {
   item_list_ = TspItemListCreate(tsp_, limits.track_player_size);
   player_list_ = TspPlayerGetItemList(tsp_);
   
+#if defined(USE_WEB_API)
+  char *client_id = strdup(PrefReadStr("", "client_id"));
+  if (*client_id) {
+    const char *oauth_token = PrefReadStr("", "oauth_token");
+    if (*oauth_token &&
+        TspLogin(tsp_, client_id, oauth_token, kTspCredentialType_Token) >= 0)
+      username_ = client_id;
+  }
+  free(client_id);
+#else
   char *username = strdup(PrefReadStr("", "username"));
   if (*username) {
     const char *password = PrefReadStr("", "password");
@@ -397,6 +407,7 @@ bool MainWindow::Load() {
       username_ = username;
   }
   free(username);
+#endif
 
   TspSetDisplayName(tsp_, "Spotiamp");
   TspSetAudioCallback(tsp_, &MyWavPush, NULL);
@@ -1494,20 +1505,38 @@ void MainWindow::ShowSearchDialog() {
 }
 
 void MainWindow::ShowLoginDialog() {
+#if defined(USE_WEB_API)
+  std::string client_id = PrefReadStr("", "client_id");
+  std::string unused_pw;
+  if (::ShowLoginDialog(this, &client_id, &unused_pw) && !client_id.empty()) {
+    PrefWriteStr(client_id.c_str(), "client_id");
+    username_ = client_id;
+    TspLogin(tsp_, client_id.c_str(), "", kTspCredentialType_OAuth);
+  }
+#else
   std::string username = username_;
   std::string password;
   if (::ShowLoginDialog(this, &username, &password)) {
     Login(username.c_str(), password.c_str());
   }
+#endif
 }
 
 void MainWindow::Login(const char *username, const char *password) {
+#if defined(USE_WEB_API)
+  if (username && *username) {
+    PrefWriteStr(username, "client_id");
+    username_ = username;
+    TspLogin(tsp_, username, "", kTspCredentialType_OAuth);
+  }
+#else
   username_.clear();
   if (TspLogin(tsp_, username, password, kTspCredentialType_Password) >= 0) {
     PrefWriteStr("", "username");
     if (*username)
       username_ = username;
   }
+#endif
 }
 
 struct HotkeyInfo {
@@ -2668,8 +2697,12 @@ static void MyCallback(void *context, TspCallbackEvent event, void *source, void
 
     char token[1024];
     if (!w->username_.empty() && TspGetCredentialToken(w->tsp_, token, sizeof(token)) == 0) {
+#if defined(USE_WEB_API)
+      PrefWriteStr(token, "oauth_token");
+#else
       PrefWriteStr(w->username_.c_str(), "username");
       PrefWriteStr(token, "password");
+#endif
     }
 
   } else if (event == kTspCallbackEvent_AutoComplete) {
