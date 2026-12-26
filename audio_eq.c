@@ -6,7 +6,7 @@
 
 // powf requires linking in the runtime lib...
 // TODO(ludde): Figure out a way to move this out of here.
-#if defined(OS_WIN) && defined(ARCH_CPU_X86)
+#if defined(OS_WIN) && defined(ARCH_CPU_X86) && defined(COMPILER_MSVC)
 float __declspec(naked) _cdecl Pow(float base, float exp) {
   __asm {
     fld dword ptr [esp + 8] // exp
@@ -23,7 +23,7 @@ float __declspec(naked) _cdecl Pow(float base, float exp) {
     ret
   }
 }
-#endif  // defined(OS_WIN) && defined(ARCH_CPU_X86)
+#endif  // defined(OS_WIN) && defined(ARCH_CPU_X86) && defined(COMPILER_MSVC)
 
 #if TSP_WITH_EQUALIZER && !defined(MIPSEMULATOR)
 

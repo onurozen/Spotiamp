@@ -10,14 +10,21 @@
 #if defined(OS_WIN) && (TSP_WITH_DEFAULT_AUDIO_DRIVER || TSP_WITH_MP3_COMPRESSOR)
 
 #define WIN32_LEAN_AND_MEAN
-#include <Windows.h>
+#include <windows.h>
 #include <mmreg.h>
-#include <MMSystem.h>
+#include <mmsystem.h>
 #include <msacm.h>
 #include <stdlib.h>
 
 #pragma comment (lib, "winmm.lib")
 #pragma comment (lib, "msacm32.lib")
+
+#if defined(_DEBUG) || defined(SPOTIAMP_DEBUG_LOG)
+void SpotiampLog(const char *fmt, ...);
+#define AUDIO_LOG(...) SpotiampLog(__VA_ARGS__)
+#else
+#define AUDIO_LOG(...) ((void)0)
+#endif
 
 #endif // defined(OS_WIN) && (TSP_WITH_DEFAULT_AUDIO_DRIVER || TSP_WITH_MP3_COMPRESSOR)
 
@@ -87,11 +94,13 @@ TSP_PUBLIC bool WavReinit(const TspSampleFormat *sample_format) {
   wfex.cbSize=0;
 
   for (;;) {
-    if (waveOutOpen(&hWaveOut, devindex, &wfex, (DWORD)waveevent, 0L, WAVE_FORMAT_DIRECT | CALLBACK_EVENT) == MMSYSERR_NOERROR)
+    MMRESULT mmr = waveOutOpen(&hWaveOut, devindex, &wfex, (DWORD)waveevent, 0L, WAVE_FORMAT_DIRECT | CALLBACK_EVENT);
+    AUDIO_LOG("[audio] waveOutOpen(dev=%d, ch=%d, rate=%d) -> %u (hWaveOut=%p)",
+              devindex, sample_format->channels, sample_format->sample_rate, (unsigned)mmr, (void*)hWaveOut);
+    if (mmr == MMSYSERR_NOERROR)
       break;
     if (devindex == -1) {
       hWaveOut = NULL;
-      LeaveCriticalSection(&lock);
       return false;
     }
     devindex = -1;
@@ -105,9 +114,11 @@ TSP_PUBLIC bool WavReinit(const TspSampleFormat *sample_format) {
     hdr->dwUser = 0L;
     hdr->dwFlags = 0;
     hdr->dwLoops = 0L;
-    if (waveOutPrepareHeader(hWaveOut, hdr, sizeof(WAVEHDR)) != MMSYSERR_NOERROR) {
+    MMRESULT mmr = waveOutPrepareHeader(hWaveOut, hdr, sizeof(WAVEHDR));
+    if (mmr != MMSYSERR_NOERROR) {
+      AUDIO_LOG("[audio] waveOutPrepareHeader(buf=%d) failed -> %u", i, (unsigned)mmr);
+      waveOutClose(hWaveOut);
       hWaveOut = NULL;
-      LeaveCriticalSection(&lock);
       return false;
     }
   }  
@@ -123,6 +134,7 @@ static bool WriteFilledHeader() {
     filling_header->dwUser = 1;
     mmr = waveOutWrite(hWaveOut, filling_header, sizeof(WAVEHDR));
     if (mmr != MMSYSERR_NOERROR) {
+      AUDIO_LOG("[audio] waveOutWrite failed -> %u", (unsigned)mmr);
       assert(0);
     }
     pending_bufs++;
@@ -182,6 +194,14 @@ TSP_PUBLIC int WavPush(void *context, int flags, const TspSampleType *data, int 
                        const TspSampleFormat *sample_format, int *samples_buffered) {
   DWORD bytes_left_in_driver;
   int p = 0, n, i;
+  static int s_logged_wavpush = 0;
+  if (!s_logged_wavpush) {
+    s_logged_wavpush = 1;
+    AUDIO_LOG("[audio] first WavPush(flags=%d, samples=%d, hWaveOut=%p, ch=%d, rate=%d)",
+              flags, size, (void*)hWaveOut,
+              sample_format ? sample_format->channels : -1,
+              sample_format ? sample_format->sample_rate : -1);
+  }
   size *= sizeof(TspSampleType);
 
   if (audio_thread_handle == NULL)

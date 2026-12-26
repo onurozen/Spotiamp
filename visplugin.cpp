@@ -1,10 +1,11 @@
 #include "stdafx.h"
 #include "spotifyamp.h"
 #include <stdio.h>
+#include <math.h>
 #include <string.h>
 #include <string>
 #include <vector>
-#include "winamp_sdk/vis.h"
+#include "winamp_sdk/VIS.H"
 #include "winamp_sdk/wa_ipc.h"
 #include "winamp_sdk/api_language.h"
 #include "winamp_sdk/api_syscb.h"

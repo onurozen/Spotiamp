@@ -45,7 +45,7 @@ typedef uint8 byte;
 #define likely TSP_LIKELY
 #define unlikely TSP_UNLIKELY
 
-#if !defined(COMPILER_MSVC)
+#if !defined(COMPILER_MSVC) && !defined(_cdecl)
 #define _cdecl 
 #endif
 
