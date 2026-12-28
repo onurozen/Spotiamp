@@ -2642,31 +2642,43 @@ void DownloadFile(const char* url, std::vector<char>& buffer) {
 }
 
 void CoverArtWindow::SetImage(const char* image) {
-	if (image == image_) return;
-	image_ = image;
-	if (!visible()) {
-		PlatformDeleteBitmap(bitmap_);
-		bitmap_ = NULL;
-	}
+  if (!image) image = "";
+  if (image == image_) return;
+  image_ = image;
+  if (!visible() || image_.empty()) {
+    PlatformDeleteBitmap(bitmap_);
+    bitmap_ = NULL;
+  }
+  if (image_.empty()) {
+    Repaint();
+    return;
+  }
 
-	std::string spotifyImageUrl = image_;
-	std::string imageUrl = "https://i.scdn.co/image/" + spotifyImageUrl.substr(14); // Make URL from the URI
+  std::string imageUrl;
+  if (image_.compare(0, 8, "https://") == 0 || image_.compare(0, 7, "http://") == 0) {
+    imageUrl = image_;
+  } else if (image_.compare(0, 14, "spotify:image:") == 0 && image_.size() > 14) {
+    imageUrl = "https://i.scdn.co/image/" + image_.substr(14);
+  } else {
+    Repaint();
+    return;
+  }
 
-    buffer_.clear();
-    DownloadFile(imageUrl.c_str(), buffer_);
+  buffer_.clear();
+  DownloadFile(imageUrl.c_str(), buffer_);
 
-	Load();
-	Repaint();
+  Load();
+  Repaint();
 }
 
 #include <fstream>
 #include <vector>
 
 void CoverArtWindow::Load() {
-	if (image_ == "") { return; }
+  if (image_.empty() || buffer_.empty()) return;
 
-	PlatformDeleteBitmap(bitmap_);
-	bitmap_ = PlatformLoadBitmapFromBuf(buffer_.data(), buffer_.size());
+  PlatformDeleteBitmap(bitmap_);
+  bitmap_ = PlatformLoadBitmapFromBuf(buffer_.data(), buffer_.size());
 }
 
 void CoverArtWindow::GotImagePart(TspImageDownloadResult *part) {
