@@ -389,6 +389,16 @@ bool MainWindow::Load() {
   item_list_ = TspItemListCreate(tsp_, limits.track_player_size);
   player_list_ = TspPlayerGetItemList(tsp_);
   
+#if defined(USE_WEB_API)
+  char *client_id = strdup(PrefReadStr("", "client_id"));
+  if (*client_id) {
+    const char *oauth_token = PrefReadStr("", "oauth_token");
+    if (*oauth_token &&
+        TspLogin(tsp_, client_id, oauth_token, kTspCredentialType_Token) >= 0)
+      username_ = client_id;
+  }
+  free(client_id);
+#else
   char *username = strdup(PrefReadStr("", "username"));
   if (*username) {
     const char *password = PrefReadStr("", "password");
@@ -397,6 +407,7 @@ bool MainWindow::Load() {
       username_ = username;
   }
   free(username);
+#endif
 
   TspSetDisplayName(tsp_, "Spotiamp");
   TspSetAudioCallback(tsp_, &MyWavPush, NULL);
@@ -1494,20 +1505,38 @@ void MainWindow::ShowSearchDialog() {
 }
 
 void MainWindow::ShowLoginDialog() {
+#if defined(USE_WEB_API)
+  std::string client_id = PrefReadStr("", "client_id");
+  std::string unused_pw;
+  if (::ShowLoginDialog(this, &client_id, &unused_pw) && !client_id.empty()) {
+    PrefWriteStr(client_id.c_str(), "client_id");
+    username_ = client_id;
+    TspLogin(tsp_, client_id.c_str(), "", kTspCredentialType_OAuth);
+  }
+#else
   std::string username = username_;
   std::string password;
   if (::ShowLoginDialog(this, &username, &password)) {
     Login(username.c_str(), password.c_str());
   }
+#endif
 }
 
 void MainWindow::Login(const char *username, const char *password) {
+#if defined(USE_WEB_API)
+  if (username && *username) {
+    PrefWriteStr(username, "client_id");
+    username_ = username;
+    TspLogin(tsp_, username, "", kTspCredentialType_OAuth);
+  }
+#else
   username_.clear();
   if (TspLogin(tsp_, username, password, kTspCredentialType_Password) >= 0) {
     PrefWriteStr("", "username");
     if (*username)
       username_ = username;
   }
+#endif
 }
 
 struct HotkeyInfo {
@@ -2613,31 +2642,43 @@ void DownloadFile(const char* url, std::vector<char>& buffer) {
 }
 
 void CoverArtWindow::SetImage(const char* image) {
-	if (image == image_) return;
-	image_ = image;
-	if (!visible()) {
-		PlatformDeleteBitmap(bitmap_);
-		bitmap_ = NULL;
-	}
+  if (!image) image = "";
+  if (image == image_) return;
+  image_ = image;
+  if (!visible() || image_.empty()) {
+    PlatformDeleteBitmap(bitmap_);
+    bitmap_ = NULL;
+  }
+  if (image_.empty()) {
+    Repaint();
+    return;
+  }
 
-	std::string spotifyImageUrl = image_;
-	std::string imageUrl = "https://i.scdn.co/image/" + spotifyImageUrl.substr(14); // Make URL from the URI
+  std::string imageUrl;
+  if (image_.compare(0, 8, "https://") == 0 || image_.compare(0, 7, "http://") == 0) {
+    imageUrl = image_;
+  } else if (image_.compare(0, 14, "spotify:image:") == 0 && image_.size() > 14) {
+    imageUrl = "https://i.scdn.co/image/" + image_.substr(14);
+  } else {
+    Repaint();
+    return;
+  }
 
-    buffer_.clear();
-    DownloadFile(imageUrl.c_str(), buffer_);
+  buffer_.clear();
+  DownloadFile(imageUrl.c_str(), buffer_);
 
-	Load();
-	Repaint();
+  Load();
+  Repaint();
 }
 
 #include <fstream>
 #include <vector>
 
 void CoverArtWindow::Load() {
-	if (image_ == "") { return; }
+  if (image_.empty() || buffer_.empty()) return;
 
-	PlatformDeleteBitmap(bitmap_);
-	bitmap_ = PlatformLoadBitmapFromBuf(buffer_.data(), buffer_.size());
+  PlatformDeleteBitmap(bitmap_);
+  bitmap_ = PlatformLoadBitmapFromBuf(buffer_.data(), buffer_.size());
 }
 
 void CoverArtWindow::GotImagePart(TspImageDownloadResult *part) {
@@ -2668,8 +2709,12 @@ static void MyCallback(void *context, TspCallbackEvent event, void *source, void
 
     char token[1024];
     if (!w->username_.empty() && TspGetCredentialToken(w->tsp_, token, sizeof(token)) == 0) {
+#if defined(USE_WEB_API)
+      PrefWriteStr(token, "oauth_token");
+#else
       PrefWriteStr(w->username_.c_str(), "username");
       PrefWriteStr(token, "password");
+#endif
     }
 
   } else if (event == kTspCallbackEvent_AutoComplete) {

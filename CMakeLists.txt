@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.5)
 project(spotiamp)
 
 option(SPOTIAMP_DEBUG_LOG "Write tiny_spotify and audio diagnostics to spotiamp_debug.log" ON)
+option(USE_WEB_API "Use Spotify Web API + OAuth 2.0 PKCE backend instead of legacy tiny_spotify.obj" ON)
 
 set(SPOTIAMP_SRCS
 	com_ptr.h
@@ -39,8 +40,17 @@ set(SPOTIAMP_SRCS
 	util.h
 	appkey.h
 	tiny_spotify/tiny_spotify.h
-	tiny_spotify/tiny_spotify.obj
 	app.manifest)
+
+if(USE_WEB_API)
+	list(APPEND SPOTIAMP_SRCS
+		spotify_web/json_min.h
+		spotify_web/spotify_auth.h
+		spotify_web/spotify_auth.cpp
+		spotify_web/spotify_web_api.cpp)
+else()
+	list(APPEND SPOTIAMP_SRCS tiny_spotify/tiny_spotify.obj)
+endif()
 
 if(MSVC)
 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /D_CRT_NONSTDC_NO_WARNINGS")
@@ -49,9 +59,13 @@ if(MSVC)
 	string(REGEX REPLACE "/GR" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}") # Disable RTTI
 endif()
 
-include_directories(. tiny_spotify)
+include_directories(. tiny_spotify spotify_web)
 add_executable(spotiamp WIN32 ${SPOTIAMP_SRCS})
 add_definitions(-D_CRT_SECURE_NO_WARNINGS -D_UNICODE -DUNICODE)
+
+if(USE_WEB_API)
+	add_definitions(-DUSE_WEB_API=1)
+endif()
 
 if(SPOTIAMP_DEBUG_LOG)
 	add_definitions(-DSPOTIAMP_DEBUG_LOG=1)
