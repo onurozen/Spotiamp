@@ -14,6 +14,7 @@
 extern "C" void SpotiampLog(const char *fmt, ...);
 
 static const char *kSpotifyScopes =
+    "streaming "
     "user-read-private "
     "user-read-email "
     "playlist-read-private "

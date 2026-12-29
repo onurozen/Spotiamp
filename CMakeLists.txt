@@ -47,6 +47,8 @@ if(USE_WEB_API)
 		spotify_web/json_min.h
 		spotify_web/spotify_auth.h
 		spotify_web/spotify_auth.cpp
+		spotify_web/web_playback_host.h
+		spotify_web/web_playback_host.cpp
 		spotify_web/spotify_web_api.cpp)
 else()
 	list(APPEND SPOTIAMP_SRCS tiny_spotify/tiny_spotify.obj)

@@ -3,6 +3,7 @@ extern "C" {
 #include "tiny_spotify/tiny_spotify.h"
 }
 #include "spotify_auth.h"
+#include "web_playback_host.h"
 #include "json_min.h"
 
 #include <windows.h>
@@ -262,6 +263,10 @@ static SpotifyHttpResponse WebApiCall(Tsp *tsp, const char *method, const char *
       if (!body.empty()) headers += "Content-Type: application/json\r\n";
       resp = SpotifyHttpRequest(method, "api.spotify.com", path, headers.c_str(), body);
     }
+  }
+  if (resp.status_code != 200 && resp.status_code != 201 && resp.status_code != 202 && resp.status_code != 204) {
+    std::string snippet = resp.body.substr(0, 256);
+    SpotiampLog("[web] HTTP %d %s %s -> %s", resp.status_code, method, path, snippet.c_str());
   }
   return resp;
 }
@@ -580,6 +585,7 @@ static DWORD WINAPI WorkerProc(PVOID arg) {
         LeaveCriticalSection(&tsp->lock);
         HandleFetchProfile(tsp);
         tsp->PushEvent(kTspCallbackEvent_Connected);
+        WebPlaybackHostLaunchBrowser();
         HandleFetchRootlist(tsp);
         HandlePollPlayback(tsp);
       } else {
@@ -612,6 +618,7 @@ static DWORD WINAPI WorkerProc(PVOID arg) {
         LeaveCriticalSection(&tsp->lock);
         HandleFetchProfile(tsp);
         tsp->PushEvent(kTspCallbackEvent_Connected);
+        WebPlaybackHostLaunchBrowser();
         HandleFetchRootlist(tsp);
         HandlePollPlayback(tsp);
       } else {
@@ -729,6 +736,16 @@ static DWORD WINAPI WorkerProc(PVOID arg) {
   return 0;
 }
 
+static std::string GetCurrentTokenForPlayer(void *ctx) {
+  Tsp *tsp = (Tsp *)ctx;
+  if (!tsp) return "";
+  EnsureValidToken(tsp);
+  EnterCriticalSection(&tsp->lock);
+  std::string tok = tsp->access_token;
+  LeaveCriticalSection(&tsp->lock);
+  return tok;
+}
+
 extern "C" {
 
 Tsp *TspCreate5(const char *ident,
@@ -739,12 +756,14 @@ Tsp *TspCreate5(const char *ident,
   Tsp *tsp = new Tsp();
   tsp->callback = callback;
   tsp->context = context;
+  WebPlaybackHostStart(&GetCurrentTokenForPlayer, tsp);
   DWORD tid = 0;
   tsp->worker_thread = CreateThread(NULL, 0, WorkerProc, tsp, 0, &tid);
   return tsp;
 }
 
 void TspDestroy(Tsp *tsp) {
+  WebPlaybackHostStop();
   delete tsp;
 }
 
